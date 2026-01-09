@@ -39,7 +39,7 @@ export default function Home() {
             <Link href="/login">
               <Button variant="ghost">Sign In</Button>
             </Link>
-            <Link href="/register">
+            <Link href="/login">
               <Button>Get Started</Button>
             </Link>
           </div>
@@ -57,7 +57,7 @@ export default function Home() {
               students to submit their work. Simple, fast, and distraction-free.
             </p>
             <div className="mt-10 flex flex-wrap gap-4">
-              <Link href="/register">
+              <Link href="/login">
                 <Button size="lg">
                   Start for Free
                   <svg
@@ -188,13 +188,13 @@ export default function Home() {
           <p className="text-[#C7D2FE] mb-8">
             Join thousands of students and teachers using EduTask today.
           </p>
-          <Link href="/register">
+          <Link href="/login">
             <Button
               variant="secondary"
               size="lg"
               className="bg-white text-[#6366F1] hover:bg-[#F9FAFB]"
             >
-              Create Free Account
+              Get Started Free
             </Button>
           </Link>
         </div>

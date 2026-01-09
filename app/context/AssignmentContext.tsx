@@ -1,6 +1,12 @@
 "use client";
 
-import React, { createContext, useContext, useState, ReactNode } from "react";
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  ReactNode,
+} from "react";
 import {
   AssignmentStatus,
   Priority,
@@ -10,6 +16,8 @@ import {
   LetterGrade,
   calculatePriorityFromDeadline,
 } from "@/lib/assignment-utils";
+import { useApi } from "@/lib/api";
+import { useAuth } from "./AuthContext";
 
 export interface Feedback {
   id: string;
@@ -111,362 +119,209 @@ interface AssignmentContextType {
   submissions: Submission[];
   announcements: Announcement[];
   gradeReviewRequests: GradeReviewRequest[];
+  isLoading: boolean;
   addAssignment: (
-    assignment: Omit<Assignment, "id" | "createdAt" | "status" | "priority">
-  ) => void;
-  updateAssignment: (id: string, assignment: Partial<Assignment>) => void;
-  deleteAssignment: (id: string) => void;
+    assignment: Omit<Assignment, "id" | "createdAt" | "status" | "priority">,
+    status?: AssignmentStatus
+  ) => Promise<void>;
+  updateAssignment: (
+    id: string,
+    assignment: Partial<Assignment>
+  ) => Promise<void>;
+  deleteAssignment: (id: string) => Promise<void>;
   submitAssignment: (
     submission: Omit<
       Submission,
       "id" | "submittedAt" | "status" | "attemptHistory" | "currentAttempt"
     >
-  ) => void;
+  ) => Promise<void>;
   getStudentSubmissions: (studentId: string) => Submission[];
   getAssignmentSubmissions: (assignmentId: string) => Submission[];
   addFeedback: (
     submissionId: string,
     feedback: Omit<Feedback, "id" | "createdAt" | "submissionId">
-  ) => void;
+  ) => Promise<void>;
   addGrade: (
     submissionId: string,
     grade: Omit<Grade, "id" | "submissionId" | "gradedAt" | "publishedAt">
-  ) => void;
-  updateGrade: (gradeId: string, updates: Partial<Grade>) => void;
-  publishGrade: (gradeId: string) => void;
+  ) => Promise<void>;
+  updateGrade: (gradeId: string, updates: Partial<Grade>) => Promise<void>;
+  publishGrade: (gradeId: string) => Promise<void>;
   addGradeReviewRequest: (
     request: Omit<GradeReviewRequest, "id" | "createdAt" | "status">
-  ) => void;
+  ) => Promise<void>;
   respondToReviewRequest: (
     requestId: string,
-    response: { status: 'accepted' | 'declined'; message?: string }
-  ) => void;
+    response: { status: "accepted" | "declined"; message?: string }
+  ) => Promise<void>;
   addAnnouncement: (
     announcement: Omit<Announcement, "id" | "createdAt">
-  ) => void;
-  dismissAnnouncement: (announcementId: string) => void;
+  ) => Promise<void>;
+  dismissAnnouncement: (announcementId: string) => Promise<void>;
   getAssignmentAnnouncements: (assignmentId: string) => Announcement[];
+  refreshData: () => Promise<void>;
 }
 
 const AssignmentContext = createContext<AssignmentContextType | undefined>(
   undefined
 );
 
-// Mock data
-const mockAssignments: Assignment[] = [
-  {
-    id: "1",
-    title: "Introduction to React Hooks",
-    description:
-      "Write a comprehensive essay explaining the useState and useEffect hooks in React. Include code examples and real-world use cases.",
-    dueDate: "2025-01-05",
-    createdAt: "2024-12-20",
-    teacherId: "1",
-    teacherName: "Dr. Sarah Johnson",
-    status: "published",
-    priority: "high",
-    difficulty: "medium",
-    allowLateSubmission: true,
-    maxAttempts: 3,
-  },
-  {
-    id: "2",
-    title: "Database Design Project",
-    description:
-      "Design a relational database schema for an e-commerce platform. Include ER diagrams and SQL scripts for table creation.",
-    dueDate: "2025-01-10",
-    createdAt: "2024-12-22",
-    teacherId: "1",
-    teacherName: "Dr. Sarah Johnson",
-    status: "published",
-    priority: "medium",
-    difficulty: "hard",
-    allowLateSubmission: true,
-    maxAttempts: 2,
-  },
-  {
-    id: "3",
-    title: "Algorithm Analysis",
-    description:
-      "Analyze the time and space complexity of the given sorting algorithms. Provide Big O notation and comparison charts.",
-    dueDate: "2024-12-28",
-    createdAt: "2024-12-15",
-    teacherId: "1",
-    teacherName: "Dr. Sarah Johnson",
-    status: "closed",
-    priority: "high",
-    difficulty: "hard",
-    allowLateSubmission: false,
-    maxAttempts: 1,
-  },
-  {
-    id: "4",
-    title: "UI/UX Case Study",
-    description:
-      "Choose a popular mobile application and conduct a comprehensive UI/UX analysis. Include wireframes for suggested improvements.",
-    dueDate: "2025-01-15",
-    createdAt: "2024-12-25",
-    teacherId: "1",
-    teacherName: "Dr. Sarah Johnson",
-    status: "published",
-    priority: "low",
-    difficulty: "easy",
-    allowLateSubmission: true,
-    maxAttempts: 5,
-  },
-  {
-    id: "5",
-    title: "JavaScript Fundamentals Quiz",
-    description:
-      "Complete the online quiz covering JavaScript basics including variables, functions, and control structures.",
-    dueDate: "2025-01-01",
-    createdAt: "2024-12-28",
-    teacherId: "1",
-    teacherName: "Dr. Sarah Johnson",
-    status: "published",
-    priority: "medium",
-    difficulty: "easy",
-    allowLateSubmission: false,
-    maxAttempts: 1,
-  },
-  {
-    id: "6",
-    title: "API Integration Project",
-    description:
-      "Build a small application that integrates with a public API. Document your code and explain your design decisions.",
-    dueDate: "2025-01-03",
-    createdAt: "2024-12-29",
-    teacherId: "1",
-    teacherName: "Dr. Sarah Johnson",
-    status: "published",
-    priority: "high",
-    difficulty: "medium",
-    allowLateSubmission: true,
-    maxAttempts: 2,
-  },
-];
-
-const mockSubmissions: Submission[] = [
-  {
-    id: "1",
-    assignmentId: "1",
-    studentId: "2",
-    studentName: "Alex Chen",
-    submittedAt: "2024-12-30T14:30:00",
-    textContent: "My essay on React Hooks...",
-    status: "submitted",
-    attemptHistory: [
-      {
-        attemptNumber: 1,
-        submittedAt: "2024-12-28T10:00:00",
-        textContent: "Initial draft of React Hooks essay...",
-      },
-      {
-        attemptNumber: 2,
-        submittedAt: "2024-12-30T14:30:00",
-        textContent: "My essay on React Hooks...",
-      },
-    ],
-    currentAttempt: 2,
-    integrityConfirmed: true,
-    feedback: {
-      id: "f1",
-      submissionId: "1",
-      teacherId: "1",
-      teacherName: "Dr. Sarah Johnson",
-      content:
-        "Good work! Your explanation of useEffect was particularly clear. Consider adding more examples of custom hooks in future submissions.",
-      status: "reviewed",
-      createdAt: "2024-12-31T09:00:00",
-    },
-    grade: {
-      id: "g1",
-      submissionId: "1",
-      teacherId: "1",
-      teacherName: "Dr. Sarah Johnson",
-      numericScore: 88,
-      letterGrade: "B",
-      comments: "Excellent understanding of React Hooks concepts. Your code examples were clear and well-documented. To achieve a higher grade, consider exploring more advanced hook patterns like useReducer and custom hooks.",
-      status: "finalized",
-      gradedAt: "2024-12-31T10:00:00",
-      publishedAt: "2024-12-31T10:00:00",
-    },
-  },
-  {
-    id: "2",
-    assignmentId: "3",
-    studentId: "2",
-    studentName: "Alex Chen",
-    submittedAt: "2024-12-27T18:00:00",
-    textContent: "Analysis of sorting algorithms including bubble sort, merge sort, and quick sort...",
-    status: "submitted",
-    attemptHistory: [
-      {
-        attemptNumber: 1,
-        submittedAt: "2024-12-27T18:00:00",
-        textContent: "Analysis of sorting algorithms including bubble sort, merge sort, and quick sort...",
-      },
-    ],
-    currentAttempt: 1,
-    integrityConfirmed: true,
-    grade: {
-      id: "g2",
-      submissionId: "2",
-      teacherId: "1",
-      teacherName: "Dr. Sarah Johnson",
-      rubricScores: [
-        {
-          id: "r1",
-          name: "Algorithm Understanding",
-          weight: 40,
-          score: 95,
-        },
-        {
-          id: "r2",
-          name: "Big O Notation",
-          weight: 35,
-          score: 90,
-        },
-        {
-          id: "r3",
-          name: "Code Quality",
-          weight: 25,
-          score: 85,
-        },
-      ],
-      totalScore: 91,
-      letterGrade: "A",
-      comments: "Outstanding work! Your analysis demonstrates deep understanding of algorithm complexity. The comparison charts were particularly well done.",
-      status: "finalized",
-      gradedAt: "2024-12-28T11:00:00",
-      publishedAt: "2024-12-28T11:00:00",
-    },
-  },
-];
-
-const mockAnnouncements: Announcement[] = [
-  {
-    id: "a1",
-    title: "Office Hours Extended",
-    content:
-      "Office hours will be extended during the final week of the semester. Feel free to drop by for any questions about your assignments.",
-    type: "global",
-    createdAt: "2024-12-30T08:00:00",
-    createdBy: "Dr. Sarah Johnson",
-  },
-  {
-    id: "a2",
-    title: "Clarification on Requirements",
-    content:
-      "For the React Hooks assignment, you may use TypeScript if you prefer. Make sure to include at least 3 code examples.",
-    type: "assignment",
-    assignmentId: "1",
-    createdAt: "2024-12-29T10:00:00",
-    createdBy: "Dr. Sarah Johnson",
-  },
-];
-
 export function AssignmentProvider({ children }: { children: ReactNode }) {
-  const [assignments, setAssignments] = useState<Assignment[]>(mockAssignments);
-  const [submissions, setSubmissions] = useState<Submission[]>(mockSubmissions);
-  const [announcements, setAnnouncements] =
-    useState<Announcement[]>(mockAnnouncements);
-  const [gradeReviewRequests, setGradeReviewRequests] = useState<GradeReviewRequest[]>([]);
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [gradeReviewRequests, setGradeReviewRequests] = useState<
+    GradeReviewRequest[]
+  >([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const addAssignment = (
-    assignment: Omit<Assignment, "id" | "createdAt" | "status" | "priority">
+  const { get, post, put, del } = useApi();
+  const { user, isAuthenticated } = useAuth();
+
+  // Fetch data on mount and when user changes
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      refreshData();
+    } else {
+      setIsLoading(false);
+    }
+  }, [isAuthenticated, user]);
+
+  const refreshData = async () => {
+    if (!user) return;
+
+    try {
+      setIsLoading(true);
+
+      // Fetch assignments
+      const assignmentsRes = await get<{ data: Assignment[]; total: number }>(
+        "/api/assignments"
+      );
+      if (assignmentsRes.success && assignmentsRes.data?.data) {
+        setAssignments(assignmentsRes.data.data);
+      }
+
+      // Fetch submissions
+      const submissionsRes = await get<{ data: Submission[]; total: number }>(
+        "/api/submissions"
+      );
+      if (submissionsRes.success && submissionsRes.data?.data) {
+        setSubmissions(submissionsRes.data.data);
+      }
+
+      // Fetch announcements
+      const announcementsRes = await get<{ data: Announcement[]; total: number }>(
+        "/api/announcements"
+      );
+      if (announcementsRes.success && announcementsRes.data?.data) {
+        setAnnouncements(
+          Array.isArray(announcementsRes.data.data)
+            ? announcementsRes.data.data
+            : []
+        );
+      }
+
+      // Fetch grade review requests
+      const reviewsRes = await get<{ data: GradeReviewRequest[]; total: number }>(
+        "/api/grading/review-requests"
+      );
+      if (reviewsRes.success && reviewsRes.data?.data) {
+        setGradeReviewRequests(
+          Array.isArray(reviewsRes.data.data) ? reviewsRes.data.data : []
+        );
+      }
+    } catch (error) {
+      console.error("Error fetching data:", error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const addAssignment = async (
+    assignment: Omit<Assignment, "id" | "createdAt" | "status" | "priority">,
+    status: AssignmentStatus = "draft"
   ) => {
-    // Auto-calculate priority based on deadline
-    const priority = calculatePriorityFromDeadline(assignment.dueDate);
-    
-    const newAssignment: Assignment = {
-      ...assignment,
-      id: Date.now().toString(),
-      createdAt: new Date().toISOString(),
-      status: "published",
-      priority,
-    };
-    setAssignments((prev) => [...prev, newAssignment]);
+    try {
+      const priority = calculatePriorityFromDeadline(assignment.dueDate);
+      const response = await post<Assignment>("/api/assignments", {
+        ...assignment,
+        priority,
+        status,
+      });
+
+      if (response.success && response.data) {
+        setAssignments((prev) => [...prev, response.data!]);
+      } else {
+        console.error("API error creating assignment:", response.error);
+        throw new Error(response.error || "Failed to create assignment");
+      }
+    } catch (error) {
+      console.error("Error adding assignment:", error);
+      throw error;
+    }
   };
 
-  const updateAssignment = (id: string, updatedData: Partial<Assignment>) => {
-    setAssignments((prev) =>
-      prev.map((assignment) => {
-        if (assignment.id === id) {
-          const updates = { ...updatedData };
-          // Recalculate priority if due date is being updated
-          if (updatedData.dueDate) {
-            updates.priority = calculatePriorityFromDeadline(updatedData.dueDate);
-          }
-          return { ...assignment, ...updates };
-        }
-        return assignment;
-      })
-    );
+  const updateAssignment = async (
+    id: string,
+    updatedData: Partial<Assignment>
+  ) => {
+    try {
+      const updates = { ...updatedData };
+      if (updatedData.dueDate) {
+        updates.priority = calculatePriorityFromDeadline(updatedData.dueDate);
+      }
+
+      const response = await put<Assignment>(`/api/assignments/${id}`, updates);
+
+      if (response.success && response.data) {
+        setAssignments((prev) =>
+          prev.map((a) => (a.id === id ? response.data! : a))
+        );
+      }
+    } catch (error) {
+      console.error("Error updating assignment:", error);
+      throw error;
+    }
   };
 
-  const deleteAssignment = (id: string) => {
-    setAssignments((prev) => prev.filter((assignment) => assignment.id !== id));
+  const deleteAssignment = async (id: string) => {
+    try {
+      const response = await del(`/api/assignments/${id}`);
+
+      if (response.success) {
+        setAssignments((prev) => prev.filter((a) => a.id !== id));
+      }
+    } catch (error) {
+      console.error("Error deleting assignment:", error);
+      throw error;
+    }
   };
 
-  const submitAssignment = (
+  const submitAssignment = async (
     submission: Omit<
       Submission,
       "id" | "submittedAt" | "status" | "attemptHistory" | "currentAttempt"
     >
   ) => {
-    const existingSubmission = submissions.find(
-      (s) =>
-        s.assignmentId === submission.assignmentId &&
-        s.studentId === submission.studentId
-    );
-    const assignment = assignments.find(
-      (a) => a.id === submission.assignmentId
-    );
-    const isLate = assignment && new Date(assignment.dueDate) < new Date();
+    try {
+      const response = await post<Submission>("/api/submissions", submission);
 
-    if (existingSubmission) {
-      // Update existing submission with new attempt
-      const newAttempt: SubmissionAttempt = {
-        attemptNumber: existingSubmission.currentAttempt + 1,
-        submittedAt: new Date().toISOString(),
-        textContent: submission.textContent,
-        fileUrl: submission.fileUrl,
-      };
-
-      setSubmissions((prev) =>
-        prev.map((s) =>
-          s.id === existingSubmission.id
-            ? {
-                ...s,
-                submittedAt: new Date().toISOString(),
-                textContent: submission.textContent,
-                fileUrl: submission.fileUrl,
-                attemptHistory: [...s.attemptHistory, newAttempt],
-                currentAttempt: s.currentAttempt + 1,
-                status: isLate ? "late" : "submitted",
-                integrityConfirmed: submission.integrityConfirmed,
-              }
-            : s
-        )
-      );
-    } else {
-      const newSubmission: Submission = {
-        ...submission,
-        id: Date.now().toString(),
-        submittedAt: new Date().toISOString(),
-        status: isLate ? "late" : "submitted",
-        attemptHistory: [
-          {
-            attemptNumber: 1,
-            submittedAt: new Date().toISOString(),
-            textContent: submission.textContent,
-            fileUrl: submission.fileUrl,
-          },
-        ],
-        currentAttempt: 1,
-      };
-      setSubmissions((prev) => [...prev, newSubmission]);
+      if (response.success && response.data) {
+        setSubmissions((prev) => {
+          const existing = prev.find(
+            (s) =>
+              s.assignmentId === submission.assignmentId &&
+              s.studentId === submission.studentId
+          );
+          if (existing) {
+            return prev.map((s) => (s.id === existing.id ? response.data! : s));
+          }
+          return [...prev, response.data!];
+        });
+      }
+    } catch (error) {
+      console.error("Error submitting assignment:", error);
+      throw error;
     }
   };
 
@@ -478,115 +333,175 @@ export function AssignmentProvider({ children }: { children: ReactNode }) {
     return submissions.filter((sub) => sub.assignmentId === assignmentId);
   };
 
-  const addFeedback = (
+  const addFeedback = async (
     submissionId: string,
     feedback: Omit<Feedback, "id" | "createdAt" | "submissionId">
   ) => {
-    const newFeedback: Feedback = {
-      ...feedback,
-      id: Date.now().toString(),
-      submissionId,
-      createdAt: new Date().toISOString(),
-    };
+    try {
+      const response = await post<Feedback>(
+        `/api/submissions/${submissionId}/feedback`,
+        feedback
+      );
 
-    setSubmissions((prev) =>
-      prev.map((s) =>
-        s.id === submissionId ? { ...s, feedback: newFeedback } : s
-      )
-    );
+      if (response.success && response.data) {
+        setSubmissions((prev) =>
+          prev.map((s) =>
+            s.id === submissionId 
+              ? { ...s, feedback: response.data, feedbackId: response.data!.id } 
+              : s
+          )
+        );
+      }
+    } catch (error) {
+      console.error("Error adding feedback:", error);
+      throw error;
+    }
   };
 
-  const addGrade = (
+  const addGrade = async (
     submissionId: string,
     grade: Omit<Grade, "id" | "submissionId" | "gradedAt" | "publishedAt">
   ) => {
-    const newGrade: Grade = {
-      ...grade,
-      id: Date.now().toString(),
-      submissionId,
-      gradedAt: new Date().toISOString(),
-      publishedAt: grade.status === 'finalized' ? new Date().toISOString() : undefined,
-    };
+    try {
+      const response = await post<Grade>("/api/grading/grades", {
+        submissionId,
+        ...grade,
+      });
 
-    setSubmissions((prev) =>
-      prev.map((s) =>
-        s.id === submissionId ? { ...s, grade: newGrade } : s
-      )
-    );
+      if (response.success && response.data) {
+        setSubmissions((prev) =>
+          prev.map((s) =>
+            s.id === submissionId 
+              ? { ...s, grade: response.data, gradeId: response.data!.id } 
+              : s
+          )
+        );
+      }
+    } catch (error) {
+      console.error("Error adding grade:", error);
+      throw error;
+    }
   };
 
-  const updateGrade = (gradeId: string, updates: Partial<Grade>) => {
-    setSubmissions((prev) =>
-      prev.map((s) =>
-        s.grade?.id === gradeId
-          ? { ...s, grade: { ...s.grade, ...updates } }
-          : s
-      )
-    );
+  const updateGrade = async (gradeId: string, updates: Partial<Grade>) => {
+    try {
+      const response = await put<Grade>(`/api/grading/grades/${gradeId}`, updates);
+
+      if (response.success && response.data) {
+        setSubmissions((prev) =>
+          prev.map((s) =>
+            s.grade?.id === gradeId ? { ...s, grade: response.data } : s
+          )
+        );
+      }
+    } catch (error) {
+      console.error("Error updating grade:", error);
+      throw error;
+    }
   };
 
-  const publishGrade = (gradeId: string) => {
-    setSubmissions((prev) =>
-      prev.map((s) =>
-        s.grade?.id === gradeId
-          ? {
-              ...s,
-              grade: {
-                ...s.grade,
-                status: 'finalized',
-                publishedAt: new Date().toISOString(),
-              },
-            }
-          : s
-      )
-    );
+  const publishGrade = async (gradeId: string) => {
+    try {
+      const response = await post(`/api/grading/grades/${gradeId}/publish`);
+
+      if (response.success) {
+        setSubmissions((prev) =>
+          prev.map((s) =>
+            s.grade?.id === gradeId
+              ? {
+                  ...s,
+                  grade: {
+                    ...s.grade!,
+                    status: "finalized",
+                    publishedAt: new Date().toISOString(),
+                  },
+                }
+              : s
+          )
+        );
+      }
+    } catch (error) {
+      console.error("Error publishing grade:", error);
+      throw error;
+    }
   };
 
-  const addGradeReviewRequest = (
+  const addGradeReviewRequest = async (
     request: Omit<GradeReviewRequest, "id" | "createdAt" | "status">
   ) => {
-    const newRequest: GradeReviewRequest = {
-      ...request,
-      id: Date.now().toString(),
-      status: 'pending',
-      createdAt: new Date().toISOString(),
-    };
-    setGradeReviewRequests((prev) => [...prev, newRequest]);
+    try {
+      const response = await post<GradeReviewRequest>(
+        "/api/grading/review-requests",
+        request
+      );
+
+      if (response.success && response.data) {
+        setGradeReviewRequests((prev) => [...prev, response.data!]);
+      }
+    } catch (error) {
+      console.error("Error adding grade review request:", error);
+      throw error;
+    }
   };
 
-  const respondToReviewRequest = (
+  const respondToReviewRequest = async (
     requestId: string,
-    response: { status: 'accepted' | 'declined'; message?: string }
+    response: { status: "accepted" | "declined"; message?: string }
   ) => {
-    setGradeReviewRequests((prev) =>
-      prev.map((r) =>
-        r.id === requestId
-          ? {
-              ...r,
-              status: response.status,
-              respondedAt: new Date().toISOString(),
-              responseMessage: response.message,
-            }
-          : r
-      )
-    );
+    try {
+      const res = await put(
+        `/api/grading/review-requests/${requestId}/respond`,
+        response
+      );
+
+      if (res.success) {
+        setGradeReviewRequests((prev) =>
+          prev.map((r) =>
+            r.id === requestId
+              ? {
+                  ...r,
+                  status: response.status,
+                  respondedAt: new Date().toISOString(),
+                  responseMessage: response.message,
+                }
+              : r
+          )
+        );
+      }
+    } catch (error) {
+      console.error("Error responding to review request:", error);
+      throw error;
+    }
   };
 
-  const addAnnouncement = (
+  const addAnnouncement = async (
     announcement: Omit<Announcement, "id" | "createdAt">
   ) => {
-    const newAnnouncement: Announcement = {
-      ...announcement,
-      id: Date.now().toString(),
-      createdAt: new Date().toISOString(),
-    };
-    setAnnouncements((prev) => [newAnnouncement, ...prev]);
+    try {
+      const response = await post<Announcement>(
+        "/api/announcements",
+        announcement
+      );
+
+      if (response.success && response.data) {
+        setAnnouncements((prev) => [response.data!, ...prev]);
+      }
+    } catch (error) {
+      console.error("Error adding announcement:", error);
+      throw error;
+    }
   };
 
-  const dismissAnnouncement = (announcementId: string) => {
-    setAnnouncements((prev) =>
-      prev.map((a) => (a.id === announcementId ? { ...a, isRead: true } : a))
-    );
+  const dismissAnnouncement = async (announcementId: string) => {
+    try {
+      await post(`/api/announcements/${announcementId}/dismiss`);
+      setAnnouncements((prev) =>
+        prev.map((a) => (a.id === announcementId ? { ...a, isRead: true } : a))
+      );
+    } catch (error) {
+      console.error("Error dismissing announcement:", error);
+      throw error;
+    }
   };
 
   const getAssignmentAnnouncements = (assignmentId: string) => {
@@ -602,6 +517,7 @@ export function AssignmentProvider({ children }: { children: ReactNode }) {
         submissions,
         announcements,
         gradeReviewRequests,
+        isLoading,
         addAssignment,
         updateAssignment,
         deleteAssignment,
@@ -617,6 +533,7 @@ export function AssignmentProvider({ children }: { children: ReactNode }) {
         addAnnouncement,
         dismissAnnouncement,
         getAssignmentAnnouncements,
+        refreshData,
       }}
     >
       {children}

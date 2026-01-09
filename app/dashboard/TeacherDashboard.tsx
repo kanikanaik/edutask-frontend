@@ -64,6 +64,7 @@ export default function TeacherDashboard() {
   const [status, setStatus] = useState<AssignmentStatus>("draft");
   const [allowLateSubmission, setAllowLateSubmission] = useState(true);
   const [maxAttempts, setMaxAttempts] = useState(3);
+  const [publishImmediately, setPublishImmediately] = useState(false);
 
   // Announcement form state
   const [announcementTitle, setAnnouncementTitle] = useState("");
@@ -127,46 +128,54 @@ export default function TeacherDashboard() {
     setStatus("draft");
     setAllowLateSubmission(true);
     setMaxAttempts(3);
+    setPublishImmediately(false);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (editingAssignment) {
-      updateAssignment(editingAssignment.id, {
-        title,
-        description,
-        dueDate,
-        priority,
-        difficulty,
-        status,
-        allowLateSubmission,
-        maxAttempts,
-      });
+    try {
+      if (editingAssignment) {
+        await updateAssignment(editingAssignment.id, {
+          title,
+          description,
+          dueDate,
+          priority,
+          difficulty,
+          status,
+          allowLateSubmission,
+          maxAttempts,
+        });
+        setToast({
+          isVisible: true,
+          message: "Assignment updated successfully!",
+          type: "success",
+        });
+      } else {
+        await addAssignment({
+          title,
+          description,
+          dueDate,
+          teacherId: user?.id || "",
+          teacherName: user?.name || "",
+          difficulty,
+          allowLateSubmission,
+          maxAttempts,
+        }, publishImmediately ? "published" : "draft");
+        setToast({
+          isVisible: true,
+          message: publishImmediately ? "Assignment published successfully!" : "Assignment saved as draft!",
+          type: "success",
+        });
+      }
+      handleCloseModal();
+    } catch (error) {
       setToast({
         isVisible: true,
-        message: "Assignment updated successfully!",
-        type: "success",
-      });
-    } else {
-      addAssignment({
-        title,
-        description,
-        dueDate,
-        teacherId: user?.id || "",
-        teacherName: user?.name || "",
-        difficulty,
-        allowLateSubmission,
-        maxAttempts,
-      });
-      setToast({
-        isVisible: true,
-        message: "Assignment created successfully!",
-        type: "success",
+        message: error instanceof Error ? error.message : "Failed to save assignment",
+        type: "error",
       });
     }
-
-    handleCloseModal();
   };
 
   const handleAnnouncementSubmit = (e: React.FormEvent) => {
@@ -443,6 +452,30 @@ export default function TeacherDashboard() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
+                  {assignment.status === "draft" && (
+                    <Button
+                      variant="default"
+                      size="sm"
+                      onClick={async () => {
+                        try {
+                          await updateAssignment(assignment.id, { status: "published" });
+                          setToast({
+                            isVisible: true,
+                            message: "Assignment published!",
+                            type: "success",
+                          });
+                        } catch (error) {
+                          setToast({
+                            isVisible: true,
+                            message: "Failed to publish assignment",
+                            type: "error",
+                          });
+                        }
+                      }}
+                    >
+                      Publish
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
                     size="sm"
@@ -604,6 +637,20 @@ export default function TeacherDashboard() {
                 </label>
               </div>
             </div>
+            {!editingAssignment && (
+              <div className="flex items-center gap-2 p-3 bg-indigo-50 rounded-lg">
+                <input
+                  type="checkbox"
+                  id="publishImmediately"
+                  checked={publishImmediately}
+                  onChange={(e) => setPublishImmediately(e.target.checked)}
+                  className="w-4 h-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                <label htmlFor="publishImmediately" className="text-sm text-indigo-700 cursor-pointer">
+                  <strong>Publish immediately</strong> — Make this assignment visible to students right away
+                </label>
+              </div>
+            )}
             <DialogFooter>
               <Button
                 type="button"

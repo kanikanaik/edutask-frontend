@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { useAssignments } from "@/app/context/AssignmentContext";
+import { Grade, useAssignments } from "@/app/context/AssignmentContext";
 import { useAuth } from "@/app/context/AuthContext";
 import {
   Card,
@@ -181,7 +181,7 @@ export default function AssignmentDetailPage() {
     }
   };
 
-  const handleSaveGrade = (grade: any) => {
+  const handleSaveGrade = (grade: Omit<Grade, "id" | "submissionId" | "gradedAt" | "publishedAt">) => {
     if (existingSubmission) {
       if (existingSubmission.grade) {
         updateGrade(existingSubmission.grade.id, grade);

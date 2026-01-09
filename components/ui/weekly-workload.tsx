@@ -7,6 +7,27 @@ import { getWeeklyAssignments, getDeadlineInfo } from "@/lib/assignment-utils";
 import { DeadlineBadge } from "./deadline-badge";
 import { PriorityBadge, DifficultyBadge } from "./priority-badges";
 
+function EmptyWeek({ message }: { message: string }) {
+  return (
+    <div className="text-center py-6 text-gray-400">
+      <svg
+        className="w-8 h-8 mx-auto mb-2 opacity-50"
+        fill="none"
+        stroke="currentColor"
+        viewBox="0 0 24 24"
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth={2}
+          d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
+        />
+      </svg>
+      <p className="text-sm">{message}</p>
+    </div>
+  );
+}
+
 interface WeeklyWorkloadProps {
   assignments: Assignment[];
   studentSubmissions?: string[]; // Array of submitted assignment IDs
@@ -70,25 +91,6 @@ export function WeeklyWorkload({
       </Link>
     );
   };
-
-  const EmptyWeek = ({ message }: { message: string }) => (
-    <div className="text-center py-6 text-gray-400">
-      <svg
-        className="w-8 h-8 mx-auto mb-2 opacity-50"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-        />
-      </svg>
-      <p className="text-sm">{message}</p>
-    </div>
-  );
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">

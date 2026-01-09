@@ -44,6 +44,7 @@ export default function TeacherAssignments() {
   const [description, setDescription] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [dueTime, setDueTime] = useState("23:59");
+  const [publishImmediately, setPublishImmediately] = useState(false);
 
   const filteredAssignments = assignments.filter((a) => {
     if (filter === "all") return true;
@@ -76,40 +77,48 @@ export default function TeacherAssignments() {
     setDescription("");
     setDueDate("");
     setDueTime("23:59");
+    setPublishImmediately(false);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     // Combine date and time into ISO string
     const dueDateTimeString = `${dueDate}T${dueTime}:00`;
 
-    if (editingAssignment) {
-      updateAssignment(editingAssignment.id, { title, description, dueDate: dueDateTimeString });
+    try {
+      if (editingAssignment) {
+        await updateAssignment(editingAssignment.id, { title, description, dueDate: dueDateTimeString });
+        setToast({
+          isVisible: true,
+          message: "Assignment updated successfully!",
+          type: "success",
+        });
+      } else {
+        await addAssignment({
+          title,
+          description,
+          dueDate: dueDateTimeString,
+          teacherId: user?.id || "",
+          teacherName: user?.name || "",
+          difficulty: "medium",
+          allowLateSubmission: true,
+          maxAttempts: 3,
+        }, publishImmediately ? "published" : "draft");
+        setToast({
+          isVisible: true,
+          message: publishImmediately ? "Assignment published!" : "Assignment saved as draft!",
+          type: "success",
+        });
+      }
+      handleCloseModal();
+    } catch (error) {
       setToast({
         isVisible: true,
-        message: "Assignment updated successfully!",
-        type: "success",
-      });
-    } else {
-      addAssignment({
-        title,
-        description,
-        dueDate: dueDateTimeString,
-        teacherId: user?.id || "",
-        teacherName: user?.name || "",
-        difficulty: "medium",
-        allowLateSubmission: true,
-        maxAttempts: 3,
-      });
-      setToast({
-        isVisible: true,
-        message: "Assignment created successfully!",
-        type: "success",
+        message: error instanceof Error ? error.message : "Failed to save assignment",
+        type: "error",
       });
     }
-
-    handleCloseModal();
   };
 
   const handleDelete = (id: string) => {
@@ -274,6 +283,29 @@ export default function TeacherAssignments() {
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center justify-end gap-2">
+                          {assignment.status === "draft" && (
+                            <button
+                              onClick={async () => {
+                                try {
+                                  await updateAssignment(assignment.id, { status: "published" });
+                                  setToast({
+                                    isVisible: true,
+                                    message: "Assignment published!",
+                                    type: "success",
+                                  });
+                                } catch (error) {
+                                  setToast({
+                                    isVisible: true,
+                                    message: "Failed to publish",
+                                    type: "error",
+                                  });
+                                }
+                              }}
+                              className="px-3 py-1.5 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors"
+                            >
+                              Publish
+                            </button>
+                          )}
                           <button
                             onClick={() => handleOpenModal(assignment)}
                             className="p-2 text-[#6B7280] hover:text-[#6366F1] hover:bg-[#EEF2FF] rounded-lg transition-colors"
@@ -375,6 +407,20 @@ export default function TeacherAssignments() {
                 />
               </div>
             </div>
+            {!editingAssignment && (
+              <div className="flex items-center gap-2 p-3 bg-indigo-50 rounded-lg">
+                <input
+                  type="checkbox"
+                  id="publishImmediately"
+                  checked={publishImmediately}
+                  onChange={(e) => setPublishImmediately(e.target.checked)}
+                  className="w-4 h-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                <label htmlFor="publishImmediately" className="text-sm text-indigo-700 cursor-pointer">
+                  <strong>Publish immediately</strong> — Make visible to students
+                </label>
+              </div>
+            )}
             <DialogFooter>
               <Button
                 type="button"

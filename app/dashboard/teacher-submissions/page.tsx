@@ -1,17 +1,18 @@
 "use client";
 
 import React, { useState } from "react";
-import Link from "next/link";
-import { useAssignments } from "@/app/context/AssignmentContext";
+import { Grade, useAssignments } from "@/app/context/AssignmentContext";
 import { useAuth } from "@/app/context/AuthContext";
-import { Card, Badge, Button, Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui";
+import { Card, Badge, Button, Dialog, DialogContent, DialogHeader, DialogTitle, TeacherReviewRequestList } from "@/components/ui";
 import { GradingPanel } from "@/components/ui/grading-panel";
 import { GradeStatusBadge } from "@/components/ui/grade-badge";
 import { FileText, Calendar, User, Eye, Award } from "lucide-react";
 
+type GradePayload = Omit<Grade, "id" | "submissionId" | "gradedAt" | "publishedAt">;
+
 export default function TeacherSubmissionsPage() {
   const { user } = useAuth();
-  const { assignments, submissions, addGrade, publishGrade } = useAssignments();
+  const { assignments, submissions, addGrade, updateGrade, publishGrade, gradeReviewRequests, respondToReviewRequest } = useAssignments();
   const [selectedSubmission, setSelectedSubmission] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "pending" | "graded">("all");
 
@@ -46,11 +47,21 @@ export default function TeacherSubmissionsPage() {
     ? assignments.find((a) => a.id === selectedSubmissionData.assignmentId)
     : null;
 
-  const handleGradeSubmission = (grade: any) => {
-    if (selectedSubmission) {
-      addGrade(selectedSubmission, grade);
-      setSelectedSubmission(null);
+  const selectedSubmissionRequests = selectedSubmissionData?.grade
+    ? gradeReviewRequests.filter((r) => r.gradeId === selectedSubmissionData.grade!.id)
+    : [];
+
+  const handleGradeSubmission = async (grade: GradePayload) => {
+    if (!selectedSubmission) return;
+
+    // If a grade already exists, update it instead of creating a duplicate.
+    if (selectedSubmissionData?.grade?.id) {
+      await updateGrade(selectedSubmissionData.grade.id, grade);
+    } else {
+      await addGrade(selectedSubmission, grade);
     }
+
+    setSelectedSubmission(null);
   };
 
   return (
@@ -115,6 +126,11 @@ export default function TeacherSubmissionsPage() {
               (a) => a.id === submission.assignmentId
             );
             const isLate = assignment && new Date(submission.submittedAt) > new Date(assignment.dueDate);
+            const pendingReviewRequestCount = submission.grade
+              ? gradeReviewRequests.filter(
+                  (r) => r.gradeId === submission.grade!.id && r.status === "pending"
+                ).length
+              : 0;
 
             return (
               <Card key={submission.id} className="p-6 hover:shadow-md transition-shadow">
@@ -134,6 +150,11 @@ export default function TeacherSubmissionsPage() {
                       <div className="flex gap-2">
                         {isLate && (
                           <Badge variant="warning">Late Submission</Badge>
+                        )}
+                        {pendingReviewRequestCount > 0 && (
+                          <Badge variant="warning">
+                            Review Requested ({pendingReviewRequestCount})
+                          </Badge>
                         )}
                         {submission.grade && (
                           <GradeStatusBadge status={submission.grade.status} />
@@ -248,6 +269,16 @@ export default function TeacherSubmissionsPage() {
                 onSaveGrade={handleGradeSubmission}
                 onPublishGrade={publishGrade}
               />
+
+              {/* Grade review requests (teacher) */}
+              {selectedSubmissionData.grade && (
+                <TeacherReviewRequestList
+                  requests={selectedSubmissionRequests}
+                  onRespond={(requestId, status, message) =>
+                    respondToReviewRequest(requestId, { status, message })
+                  }
+                />
+              )}
             </div>
           )}
         </DialogContent>

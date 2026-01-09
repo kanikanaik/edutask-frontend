@@ -36,9 +36,11 @@ export function GradingPanel({
   const [numericScore, setNumericScore] = useState(existingGrade?.numericScore?.toString() || "");
   const [letterGrade, setLetterGrade] = useState<LetterGrade>(existingGrade?.letterGrade || "A");
   const [comments, setComments] = useState(existingGrade?.comments || "");
-  const [rubricScores, setRubricScores] = useState<RubricCriterion[]>(
-    existingGrade?.rubricScores || assignmentRubric || []
-  );
+  const initialRubricScores = (existingGrade?.rubricScores ?? assignmentRubric ?? []).map((c) => ({
+    ...c,
+    score: c.score ?? 0,
+  }));
+  const [rubricScores, setRubricScores] = useState<RubricCriterion[]>(initialRubricScores);
   const [showRubric, setShowRubric] = useState(false);
   const [customRubric, setCustomRubric] = useState<RubricCriterion[]>([]);
 
